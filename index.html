@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPC Campus Monterrico 3D — Bamboo Welcome Map</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Inter', sans-serif;
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f4f3ef;
+      color: #1e293b;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    /* Custom scrollbar for drawers */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 999px;
+    }
+    /* Smooth panel transitions */
+    .slide-panel {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+    /* Floating label style */
+    .building-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <!-- Three.js WebGL Canvas Mount -->
+    <div id="three-mount" class="w-full h-full"></div>
+
+    <!-- Dynamic 3D Projected Labels Container -->
+    <div id="labels-layer" class="inset-0 absolute pointer-events-none overflow-hidden"></div>
+
+    <!-- Hover Tooltip -->
+    <div id="hover-tooltip" class="hidden fixed z-30 pointer-events-none bg-slate-900/90 text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-lg backdrop-blur-sm">
+      Click to inspect
+    </div>
+
+    <!-- TOP BAR: Brand + Bamboo Sleeve Badge + Language & Tips Controls -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <!-- Brand Card -->
+      <div class="pointer-events-auto flex items-center gap-3 bg-white/95 backdrop-blur-md border border-stone-200/80 shadow-sm rounded-2xl px-3.5 py-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#E30613] flex items-center justify-center text-white font-extrabold text-sm tracking-tight shadow-sm">
+          UPC
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">Campus Monterrico 3D</h1>
+            <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+              🎋 Bamboo QR Map
+            </span>
+          </div>
+          <p id="subtitle-text" class="text-[11px] sm:text-xs text-slate-500">Lima, Perú • Guía interactiva para cachimbos</p>
+        </div>
+      </div>
+
+      <!-- Right Action Buttons -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <!-- Language Toggle (ES / EN) -->
+        <button id="lang-toggle" onclick="toggleLanguage()" class="bg-white/95 hover:bg-stone-100 active:scale-95 transition text-slate-800 border border-stone-200 shadow-sm rounded-2xl px-3 py-2.5 text-xs font-bold flex items-center gap-1.5" title="Switch Language / Cambiar Idioma">
+          <span>🌐</span>
+          <span id="lang-label">ES / EN</span>
+        </button>
+
+        <!-- Tips para Cachimbos Button -->
+        <button id="open-tips-btn" onclick="toggleTipsDrawer(true)" class="bg-[#E30613] hover:bg-[#c40510] active:scale-95 transition text-white shadow-md shadow-red-600/20 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2">
+          <span>🎒</span>
+          <span id="tips-btn-text">Tips para Cachimbos</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CAMERA CONTROLS (Top Right below header on desktop, bottom right on mobile) -->
+    <div class="fixed right-3 top-20 sm:top-20 z-20 flex flex-col gap-1.5 bg-white/95 backdrop-blur-md border border-stone-200 shadow-sm rounded-2xl p-1.5">
+      <button onclick="zoomCamera(-3.5)" class="w-9 h-9 rounded-xl hover:bg-stone-100 active:bg-stone-200 flex items-center justify-center text-slate-700 font-bold text-lg transition" title="Acercar / Zoom In">+</button>
+      <button onclick="zoomCamera(3.5)" class="w-9 h-9 rounded-xl hover:bg-stone-100 active:bg-stone-200 flex items-center justify-center text-slate-700 font-bold text-lg transition" title="Alejar / Zoom Out">−</button>
+      <div class="h-px bg-stone-200 mx-1"></div>
+      <button onclick="resetCamera()" class="w-9 h-9 rounded-xl hover:bg-stone-100 active:bg-stone-200 flex items-center justify-center text-slate-700 text-sm transition" title="Centrar Vista / Reset View">⟲</button>
+    </div>
+
+    <!-- QUICK JUMP BUILDING BAR (Bottom Floating Dock) -->
+    <nav class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+      <div class="pointer-events-auto max-w-full overflow-x-auto flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-lg rounded-2xl p-1.5">
+        <button onclick="focusBuilding('entrada')" data-nav="entrada" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>🚪</span><span class="nav-text" data-es="Puerta Principal" data-en="Main Gate">Puerta Principal</span>
+        </button>
+        <button onclick="focusBuilding('pabA')" data-nav="pabA" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>🏫</span><span class="nav-text" data-es="Pabellón A & B" data-en="Building A & B">Pabellón A & B</span>
+        </button>
+        <button onclick="focusBuilding('biblioteca')" data-nav="biblioteca" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>📚</span><span class="nav-text" data-es="Biblioteca" data-en="Central Library">Biblioteca</span>
+        </button>
+        <button onclick="focusBuilding('rotonda')" data-nav="rotonda" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>☕</span><span class="nav-text" data-es="Rotonda & Cafetería" data-en="Cafeteria & Plaza">Rotonda & Cafetería</span>
+        </button>
+        <button onclick="focusBuilding('ingenieria')" data-nav="ingenieria" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>🔬</span><span class="nav-text" data-es="Laboratorios" data-en="Engineering Labs">Laboratorios</span>
+        </button>
+        <button onclick="focusBuilding('deportes')" data-nav="deportes" class="nav-pill shrink-0 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-stone-100 transition flex items-center gap-1.5">
+          <span>🏀</span><span class="nav-text" data-es="Polideportivo" data-en="Sports Complex">Polideportivo</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- BUILDING INSPECTOR CARD (Left/Bottom Card when a building is clicked) -->
+    <aside id="building-card" class="slide-panel fixed left-3 right-3 sm:right-auto sm:w-96 bottom-20 z-20 bg-white/98 backdrop-blur-md border border-stone-200 shadow-xl rounded-3xl p-5 translate-y-6 opacity-0 pointer-events-none">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div id="card-icon" class="w-10 h-10 rounded-2xl bg-red-50 text-[#E30613] flex items-center justify-center text-xl font-bold">
+            🏫
+          </div>
+          <div>
+            <span id="card-zone-tag" class="text-[11px] font-bold uppercase tracking-wider text-[#E30613]">ZONA ACADÉMICA</span>
+            <h2 id="card-title" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">Pabellón A & B</h2>
+          </div>
+        </div>
+        <button onclick="closeBuildingCard()" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-slate-600 text-sm font-bold transition" aria-label="Close">✕</button>
+      </div>
+
+      <p id="card-desc" class="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
+        Aulas generales para tus primeros ciclos, oficinas de atención al alumno y salas de tutoría.
+      </p>
+
+      <!-- Floor Guide & Hours -->
+      <div class="mt-3.5 grid grid-cols-2 gap-2">
+        <div class="bg-stone-50 border border-stone-200/70 rounded-2xl p-2.5">
+          <span id="label-hours" class="block text-[10px] font-bold uppercase text-slate-400">Horario</span>
+          <span id="card-hours" class="text-xs font-semibold text-slate-800">Lun–Sáb: 7:00 – 22:00</span>
+        </div>
+        <div class="bg-stone-50 border border-stone-200/70 rounded-2xl p-2.5">
+          <span id="label-floors" class="block text-[10px] font-bold uppercase text-slate-400">Niveles</span>
+          <span id="card-floors" class="text-xs font-semibold text-slate-800">Pisos 1 al 6</span>
+        </div>
+      </div>
+
+      <!-- Cachimbo Tip Box -->
+      <div class="mt-3 bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+          <span>💡</span>
+          <span id="label-tip-title">Tip para tu primera semana</span>
+        </div>
+        <p id="card-tip" class="mt-1 text-xs text-amber-950/85 leading-relaxed">
+          Llega 10 minutos antes: los ascensores se llenan a las horas punta (8:00 am y 1:00 pm).
+        </p>
+      </div>
+    </aside>
+
+    <!-- TIPS PARA CACHIMBOS DRAWER (Slide-over right modal) -->
+    <div id="tips-backdrop" onclick="toggleTipsDrawer(false)" class="hidden fixed inset-0 z-30 bg-slate-900/35 backdrop-blur-xs transition-opacity"></div>
+    <aside id="tips-drawer" class="slide-panel fixed top-3 bottom-3 right-3 w-[calc(100%-1.5rem)] max-w-md z-40 bg-white border border-stone-200 shadow-2xl rounded-3xl flex flex-col translate-x-[110%] opacity-0 pointer-events-none">
+      <!-- Drawer Header -->
+      <div class="p-5 border-b border-stone-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg">🎋</span>
+          <div>
+            <h2 id="drawer-title" class="text-base font-extrabold text-slate-900">Guía de Adaptación UPC</h2>
+            <p id="drawer-subtitle" class="text-xs text-slate-500">Escaneado desde tu Bamboo 3D Campus Sleeve</p>
+          </div>
+        </div>
+        <button onclick="toggleTipsDrawer(false)" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-slate-600 font-bold text-sm">✕</button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div id="tips-list" class="p-5 overflow-y-auto space-y-3 flex-1">
+        <!-- Populated dynamically via JS for seamless ES/EN switching -->
+      </div>
+
+      <!-- Drawer Footer -->
+      <div class="p-4 bg-stone-50 border-t border-stone-200 rounded-b-3xl flex items-center justify-between text-xs text-slate-500">
+        <span id="drawer-footer-note">🌱 Funda 100% bambú & algodón • Lima</span>
+        <button onclick="toggleTipsDrawer(false)" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition">
+          <span id="drawer-done-btn">¡Entendido!</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- HELPER HINT PILL (Bottom-left subtle instruction) -->
+    <div id="gesture-hint" class="hidden md:flex fixed left-4 top-20 z-10 items-center gap-2 bg-white/80 backdrop-blur-sm border border-stone-200/70 rounded-full px-3 py-1.5 text-[11px] text-slate-600 shadow-xs">
+      <span>🖱️</span>
+      <span id="hint-text">Arrastra para rotar • Rueda para zoom • Clic en un edificio</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. BILINGUAL CAMPUS DATA (SPANISH & ENGLISH)
+     * =========================================================================
+     */
+    let currentLang = 'es'; // 'es' | 'en'
+    let selectedBuildingId = null;
+
+    const UI_STRINGS = {
+      es: {
+        subtitle: "Lima, Perú • Guía interactiva para cachimbos",
+        tipsBtn: "Tips para Cachimbos",
+        hoursLabel: "Horario",
+        floorsLabel: "Niveles",
+        tipTitle: "Tip para tu primera semana",
+        drawerTitle: "Tips para Adaptarte a la U",
+        drawerSubtitle: "Contenido exclusivo de tu Bamboo 3D Sleeve",
+        drawerFooter: "🌱 Hecho en Lima • Bambú & Algodón",
+        drawerDone: "¡Listo, vamos!",
+        hint: "Arrastra para rotar • Scroll para zoom • Clic en un edificio",
+        inspectHover: "Clic para ver detalles"
+      },
+      en: {
+        subtitle: "Lima, Peru • Interactive First-Year Guide",
+        tipsBtn: "Freshman Tips",
+        hoursLabel: "Hours",
+        floorsLabel: "Levels",
+        tipTitle: "First-Week Tip",
+        drawerTitle: "Tips to Adapt to University",
+        drawerSubtitle: "Unlocked from your Bamboo 3D Campus Sleeve",
+        drawerFooter: "🌱 Made in Lima • Bamboo & Cotton",
+        drawerDone: "Got it!",
+        hint: "Drag to rotate • Scroll to zoom • Click any building",
+        inspectHover: "Click to inspect"
+      }
+    };
+
+    const BUILDINGS_DATA = {
+      entrada: {
+        id: 'entrada',
+        icon: '🚪',
+        pos: { x: 0, y: 0, z: 12.5 },
+        camOffset: { x: 11, y: 10, z: 22 },
+        es: {
+          name: "Puerta Principal & Bienvenida",
+          zone: "ACCESO AV. PRIMAVERA",
+          desc: "Ingreso principal al campus Monterrico. Aquí encuentras los módulos de orientación, validación de TIU (carné) y soporte rápido.",
+          hours: "Lun–Sáb: 6:30 – 22:30",
+          floors: "Nivel 1 • Plazuela",
+          tip: "Descarga el App Mi UPC antes de llegar para ingresar rápido con tu código QR digital."
+        },
+        en: {
+          name: "Main Gate & Welcome Plaza",
+          zone: "AV. PRIMAVERA ENTRANCE",
+          desc: "Main entrance to Monterrico campus. Find orientation desks, student ID support, and campus guides right here.",
+          hours: "Mon–Sat: 6:30 – 22:30",
+          floors: "Ground Level • Plaza",
+          tip: "Download the Mi UPC App before arriving so you can enter smoothly with your digital QR code."
+        }
+      },
+      pabA: {
+        id: 'pabA',
+        icon: '🏫',
+        pos: { x: -7.5, y: 0, z: 3 },
+        camOffset: { x: -18, y: 14, z: 14 },
+        es: {
+          name: "Pabellón A & B (Aulas Generales)",
+          zone: "ZONA ACADÉMICA",
+          desc: "El corazón de tus clases de primeros ciclos. Cuenta con aulas multimedia, salas de profesores y módulos de atención académica.",
+          hours: "Lun–Sáb: 7:00 – 22:00",
+          floors: "Pisos 1 al 6",
+          tip: "Los códigos de aula como 'A-304' significan Pabellón A, Piso 3, Salón 04. ¡Usa las escaleras si vas al piso 2 o 3!"
+        },
+        en: {
+          name: "Building A & B (General Classrooms)",
+          zone: "ACADEMIC ZONE",
+          desc: "The core hub for first-semester classes, featuring multimedia rooms, faculty offices, and student academic helpdesks.",
+          hours: "Mon–Sat: 7:00 – 22:00",
+          floors: "Floors 1 to 6",
+          tip: "Room codes like 'A-304' mean Building A, Floor 3, Room 04. Take the stairs for floors 2 or 3 to beat elevator lines!"
+        }
+      },
+      biblioteca: {
+        id: 'biblioteca',
+        icon: '📚',
+        pos: { x: 7.5, y: 0, z: 2.5 },
+        camOffset: { x: 19, y: 14, z: 13 },
+        es: {
+          name: "Biblioteca Central & Salas de Estudio",
+          zone: "RECURSOS & ESTUDIO",
+          desc: "Espacios silenciosos, cubículos grupales con pantallas, préstamo de laptops y acceso a bases de datos académicas.",
+          hours: "Lun–Sáb: 7:00 – 22:00",
+          floors: "Pisos 1 al 4",
+          tip: "Reserva los cubículos grupales desde la web con 1 día de anticipación, sobre todo en semana de parciales."
+        },
+        en: {
+          name: "Central Library & Study Rooms",
+          zone: "LEARNING & STUDY",
+          desc: "Quiet reading floors, group study pods with screens, laptop loans, and full academic research databases.",
+          hours: "Mon–Sat: 7:00 – 22:00",
+          floors: "Floors 1 to 4",
+          tip: "Book group study rooms online a day ahead—especially during midterms and finals week!"
+        }
+      },
+      rotonda: {
+        id: 'rotonda',
+        icon: '☕',
+        pos: { x: 0, y: 0, z: -1 },
+        camOffset: { x: 12, y: 13, z: 11 },
+        es: {
+          name: "Cafetería & Patio Central (Rotonda)",
+          zone: "COMUNIDAD & DESCANSO",
+          desc: "Punto de encuentro favorito entre clases. Opciones de menú universitario, cafés, snacks y áreas al aire libre.",
+          hours: "Lun–Sáb: 7:30 – 21:00",
+          floors: "Nivel 1 & Terraza",
+          tip: "Evita la hora punta de almuerzo (1:00 pm – 2:00 pm) o trae tu propio tomatodo reutilizable para rellenar agua gratis."
+        },
+        en: {
+          name: "Cafeteria & Central Plaza (Rotonda)",
+          zone: "SOCIAL & DINING",
+          desc: "The main campus hangout spot between lectures, offering student lunch combos, coffee, snacks, and open seating.",
+          hours: "Mon–Sat: 7:30 – 21:00",
+          floors: "Ground & Terrace",
+          tip: "Beat the 1:00–2:00 pm lunch rush, and bring a reusable water bottle to use the free campus refill stations."
+        }
+      },
+      ingenieria: {
+        id: 'ingenieria',
+        icon: '🔬',
+        pos: { x: -7, y: 0, z: -8.5 },
+        camOffset: { x: -18, y: 14, z: -18 },
+        es: {
+          name: "Pabellón de Ingeniería & Laboratorios",
+          zone: "INNOVACIÓN & TECH",
+          desc: "Laboratorios especializados de cómputo, robótica, manufactura digital, física y talleres de prototipado.",
+          hours: "Lun–Sáb: 7:00 – 22:00",
+          floors: "Pisos 1 al 5",
+          tip: "Revisa el reglamento de cada lab: algunos piden zapatos cerrados o bata para ingresar a prácticas."
+        },
+        en: {
+          name: "Engineering Building & Labs",
+          zone: "INNOVATION & TECH",
+          desc: "Specialized computer labs, robotics, digital fabrication, physics, and student prototyping workshops.",
+          hours: "Mon–Sat: 7:00 – 22:00",
+          floors: "Floors 1 to 5",
+          tip: "Check lab dress codes before class—several engineering labs require closed-toe shoes."
+        }
+      },
+      deportes: {
+        id: 'deportes',
+        icon: '🏀',
+        pos: { x: 7, y: 0, z: -8.5 },
+        camOffset: { x: 18, y: 14, z: -18 },
+        es: {
+          name: "Polideportivo & Canchas",
+          zone: "VIDA UNIVERSITARIA",
+          desc: "Coliseo cerrado, canchas multiusos, gimnasio y talleres culturales/deportivos para liberar estrés.",
+          hours: "Lun–Sáb: 8:00 – 21:30",
+          floors: "Complejo Deportivo",
+          tip: "Inscríbete en los talleres gratuitos de Vida Universitaria (fútbol, vóley, baile o gym) desde la semana 2."
+        },
+        en: {
+          name: "Sports Complex & Courts",
+          zone: "CAMPUS LIFE",
+          desc: "Indoor coliseum, multi-sport courts, student gym, and wellness workshops to recharge after classes.",
+          hours: "Mon–Sat: 8:00 – 21:30",
+          floors: "Sports Complex",
+          tip: "Sign up for free Campus Life sports or dance clubs starting Week 2 to meet friends outside your major."
+        }
+      }
+    };
+
+    const FRESHMAN_TIPS = [
+      {
+        icon: '⏰',
+        es: {
+          title: "1. Organiza tus horarios y huecos",
+          body: "En la U tendrás horas libres ('huecos') entre clases. Úsalos para avanzar tareas en la Biblioteca y así llegar libre a casa."
+        },
+        en: {
+          title: "1. Plan your schedule & free gaps",
+          body: "You will have free gaps between classes. Use them to finish homework at the Library so your evenings stay stress-free."
+        }
+      },
+      {
+        icon: '🚌',
+        es: {
+          title: "2. Transporte y tráfico en Lima",
+          body: "Av. Primavera y Encalada tienen tráfico pesado de 7:15 a 8:30 am. Sal con 20 minutos extra o usa el bus universitario."
+        },
+        en: {
+          title: "2. Lima traffic & commuting",
+          body: "Av. Primavera gets busy between 7:15 and 8:30 am. Leave 20 minutes early or check the university shuttle routes."
+        }
+      },
+      {
+        icon: '💻',
+        es: {
+          title: "3. Protege tu laptop y carga batería",
+          body: "Tu laptop es tu herramienta principal. Guárdala siempre en tu funda de bambú y lleva tu cargador en el bolsillo frontal."
+        },
+        en: {
+          title: "3. Protect your laptop & carry your charger",
+          body: "Your laptop is essential every day. Keep it safe inside your Bamboo Sleeve and pack your charger before leaving home."
+        }
+      },
+      {
+        icon: '🤝',
+        es: {
+          title: "4. Haz grupo desde la semana 1",
+          body: "Casi todos los cursos tienen trabajos grupales. Conversa con tus compañeros de carpeta y armen un grupo de WhatsApp el primer día."
+        },
+        en: {
+          title: "4. Build your study team in Week 1",
+          body: "Almost every course includes group projects. Say hi to classmates next to you and create a study chat on day one."
+        }
+      },
+      {
+        icon: '🌱',
+        es: {
+          title: "5. Campus sostenible",
+          body: "Usa los puntos de reciclaje en la Rotonda y lleva tu toma-todo. Tu funda de bambú es el primer paso para una vida eco-amigable."
+        },
+        en: {
+          title: "5. Keep the campus green",
+          body: "Use the recycling stations around the Rotonda and bring a reusable bottle. Your bamboo sleeve is step one!"
+        }
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 2. THREE.JS INTERACTIVE 3D CAMPUS SCENE SETUP
+     * =========================================================================
+     */
+    let scene, camera, renderer;
+    let buildingMeshes = [];
+    let hoveredMesh = null;
+    let labelElements = {};
+
+    // Smooth camera orbit state (Spherical coordinates around target)
+    const camState = {
+      target: new THREE.Vector3(0, 1, 0),
+      desiredTarget: new THREE.Vector3(0, 1, 0),
+      theta: Math.PI / 4,       // Horizontal angle
+      desiredTheta: Math.PI / 4,
+      phi: Math.PI / 3.1,       // Vertical angle
+      desiredPhi: Math.PI / 3.1,
+      radius: 30,
+      desiredRadius: 30,
+      isDragging: false,
+      dragMoved: false,
+      prevMouse: { x: 0, y: 0 }
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function initThree() {
+      const container = document.getElementById('three-mount');
+
+      // Scene with warm light-mode atmosphere
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf3f1ec);
+      scene.fog = new THREE.FogExp2(0xf3f1ec, 0.011);
+
+      // Perspective Camera
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+      updateCameraPosition(true);
+
+      // Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lighting (Soft Daylight + Warm Bamboo Sunlight)
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffaf0, 0.78);
+      dirLight.position.set(22, 34, 20);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 90;
+      const d = 24;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.3);
+      fillLight.position.set(-20, 15, -15);
+      scene.add(fillLight);
+
+      buildCampusGeometry();
+      createProjectedLabels();
+      setupControls(renderer.domElement);
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function buildCampusGeometry() {
+      // 1. Base Ground & Campus Lawn
+      const baseGeo = new THREE.BoxGeometry(34, 0.8, 34);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0xe7e3d8, roughness: 0.9 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.4;
+      baseMesh.receiveShadow = true;
+      scene.add(baseMesh);
+
+      // Campus Green Grass Areas
+      const grassMat = new THREE.MeshStandardMaterial({ color: 0xb7d5a4, roughness: 0.85 });
+      const grassPatch1 = new THREE.Mesh(new THREE.BoxGeometry(30, 0.12, 30), grassMat);
+      grassPatch1.position.y = 0.05;
+      grassPatch1.receiveShadow = true;
+      scene.add(grassPatch1);
+
+      // 2. Pedestrian Walkways (Warm Stone Paths)
+      const pathMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.75 });
+      const mainWalkwayNS = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 26), pathMat);
+      mainWalkwayNS.position.set(0, 0.08, 1);
+      mainWalkwayNS.receiveShadow = true;
+      scene.add(mainWalkwayNS);
+
+      const mainWalkwayEW = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 3.0), pathMat);
+      mainWalkwayEW.position.set(0, 0.08, 2.5);
+      mainWalkwayEW.receiveShadow = true;
+      scene.add(mainWalkwayEW);
+
+      const northWalkway = new THREE.Mesh(new THREE.BoxGeometry(18, 0.16, 2.4), pathMat);
+      northWalkway.position.set(0, 0.08, -8.5);
+      northWalkway.receiveShadow = true;
+      scene.add(northWalkway);
+
+      // Perimeter Avenue (Av. Primavera front strip)
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
+      const frontRoad = new THREE.Mesh(new THREE.BoxGeometry(34, 0.14, 3.2), roadMat);
+      frontRoad.position.set(0, 0.06, 15.2);
+      frontRoad.receiveShadow = true;
+      scene.add(frontRoad);
+
+      // Materials Palette (UPC Red, Modern White Concrete, Glass, Warm Bamboo)
+      const whiteWall = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+      const upcRed = new THREE.MeshStandardMaterial({ color: 0xE30613, roughness: 0.35 });
+      const bambooWood = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.6 });
+      const glassBlue = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.2, metalness: 0.15 });
+      const courtGreen = new THREE.MeshStandardMaterial({ color: 0x2a9d8f, roughness: 0.7 });
+
+      // -----------------------------------------------------------------------
+      // BUILDING 1: PUERTA PRINCIPAL & BIENVENIDA ('entrada')
+      // -----------------------------------------------------------------------
+      const entradaGroup = new THREE.Group();
+      entradaGroup.position.set(0, 0.1, 12.5);
+
+      const archLeft = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.0, 1.4), whiteWall);
+      archLeft.position.set(-2.4, 1.5, 0);
+      archLeft.castShadow = true;
+
+      const archRight = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.0, 1.4), whiteWall);
+      archRight.position.set(2.4, 1.5, 0);
+      archRight.castShadow = true;
+
+      const archTop = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.1, 1.8), upcRed);
+      archTop.position.set(0, 3.3, 0);
+      archTop.castShadow = true;
+
+      const welcomeBooth = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.4), bambooWood);
+      welcomeBooth.position.set(3.8, 0.7, -0.5);
+      welcomeBooth.castShadow = true;
+
+      entradaGroup.add(archLeft, archRight, archTop, welcomeBooth);
+      registerBuilding('entrada', entradaGroup, archTop);
+
+      // -----------------------------------------------------------------------
+      // BUILDING 2: PABELLÓN A & B ('pabA')
+      // -----------------------------------------------------------------------
+      const pabAGroup = new THREE.Group();
+      pabAGroup.position.set(-7.5, 0.1, 3);
+
+      const blockA = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 4.2), whiteWall);
+      blockA.position.set(0, 2.6, 0);
+      blockA.castShadow = true;
+      blockA.receiveShadow = true;
+
+      const redStripeA = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.55, 4.4), upcRed);
+      redStripeA.position.set(0, 4.9, 0);
+
+      const glassStripA = new THREE.Mesh(new THREE.BoxGeometry(5.7, 2.6, 2.2), glassBlue);
+      glassStripA.position.set(0, 2.5, 0);
+
+      const blockB = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.0, 3.6), whiteWall);
+      blockB.position.set(-0.5, 2.0, 4.2);
+      blockB.castShadow = true;
+
+      const redStripeB = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.45, 3.75), upcRed);
+      redStripeB.position.set(-0.5, 3.8, 4.2);
+
+      pabAGroup.add(blockA, redStripeA, glassStripA, blockB, redStripeB);
+      registerBuilding('pabA', pabAGroup, blockA);
+
+      // -----------------------------------------------------------------------
+      // BUILDING 3: BIBLIOTECA CENTRAL ('biblioteca')
+      // -----------------------------------------------------------------------
+      const biblioGroup = new THREE.Group();
+      biblioGroup.position.set(7.5, 0.1, 2.5);
+
+      const biblioBase = new THREE.Mesh(new THREE.BoxGeometry(6.0, 4.4, 5.5), whiteWall);
+      biblioBase.position.set(0, 2.2, 0);
+      biblioBase.castShadow = true;
+      biblioBase.receiveShadow = true;
+
+      const biblioGlass = new THREE.Mesh(new THREE.BoxGeometry(6.15, 2.8, 4.2), glassBlue);
+      biblioGlass.position.set(0, 2.3, 0);
+
+      const biblioRoof = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.45, 5.9), bambooWood);
+      biblioRoof.position.set(0, 4.5, 0);
+      biblioRoof.castShadow = true;
+
+      const biblioAccent = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.4, 1.4), upcRed);
+      biblioAccent.position.set(-2.9, 2.2, 1.8);
+
+      biblioGroup.add(biblioBase, biblioGlass, biblioRoof, biblioAccent);
+      registerBuilding('biblioteca', biblioGroup, biblioBase);
+
+      // -----------------------------------------------------------------------
+      // BUILDING 4: CAFETERÍA & ROTONDA CENTRAL ('rotonda')
+      // -----------------------------------------------------------------------
+      const rotondaGroup = new THREE.Group();
+      rotondaGroup.position.set(0, 0.1, -1);
+
+      const plazaCircle = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.25, 32), pathMat);
+      plazaCircle.position.set(0, 0.12, 0);
+      plazaCircle.receiveShadow = true;
+
+      const cafeBody = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 2.4, 24), bambooWood);
+      cafeBody.position.set(0, 1.3, 0);
+      cafeBody.castShadow = true;
+
+      const cafeRoof = new THREE.Mesh(new THREE.ConeGeometry(2.7, 1.1, 24), upcRed);
+      cafeRoof.position.set(0, 3.0, 0);
+      cafeRoof.castShadow = true;
+
+      rotondaGroup.add(plazaCircle, cafeBody, cafeRoof);
+      registerBuilding('rotonda', rotondaGroup, cafeBody);
+
+      // -----------------------------------------------------------------------
+      // BUILDING 5: PABELLÓN DE INGENIERÍA & LABORATORIOS ('ingenieria')
+      // -----------------------------------------------------------------------
+      const ingGroup = new THREE.Group();
+      ingGroup.position.set(-7, 0.1, -8.5);
+
+      const ingMain = new THREE.Mesh(new THREE.BoxGeometry(6.4, 4.6, 4.4), whiteWall);
+      ingMain.position.set(0, 2.3, 0);
+      ingMain.castShadow = true;
+
+      const ingGlass = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.2, 4.55), glassBlue);
+      ingGlass.position.set(0.3, 2.3, 0);
+
+      const ingTower = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 4.6), upcRed);
+      ingTower.position.set(-2.5, 2.7, 0);
+      ingTower.castShadow = true;
+
+      ingGroup.add(ingMain, ingGlass, ingTower);
+      registerBuilding('ingenieria', ingGroup, ingMain);
+
+      // -----------------------------------------------------------------------
+      // BUILDING 6: POLIDEPORTIVO & CANCHAS ('deportes')
+      // -----------------------------------------------------------------------
+      const depGroup = new THREE.Group();
+      depGroup.position.set(7, 0.1, -8.5);
+
+      const coliseum = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.2, 5.2), whiteWall);
+      coliseum.position.set(-1.1, 1.6, 0);
+      coliseum.castShadow = true;
+
+      const coliseumRoof = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 5.2, 16, 1, false, 0, Math.PI), upcRed);
+      coliseumRoof.rotation.z = Math.PI / 2;
+      coliseumRoof.rotation.y = Math.PI / 2;
+      coliseumRoof.position.set(-1.1, 3.2, 0);
+      coliseumRoof.castShadow = true;
+
+      const outdoorCourt = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 5.0), courtGreen);
+      outdoorCourt.position.set(3.2, 0.09, 0);
+      outdoorCourt.receiveShadow = true;
+
+      depGroup.add(coliseum, coliseumRoof, outdoorCourt);
+      registerBuilding('deportes', depGroup, coliseum);
+
+      // -----------------------------------------------------------------------
+      // DECORATIVE CAMPUS TREES & BAMBOO PLANTERS
+      // -----------------------------------------------------------------------
+      const treePositions = [
+        [-3.2, 8.5], [3.2, 8.5], [-11.5, 8], [11.5, 8],
+        [-3.5, -4.5], [3.5, -4.5], [-11.8, -3], [11.8, -3],
+        [0, -12.5], [-11.5, -12.5], [12.5, -12.5]
+      ];
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9 });
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x6a994e, roughness: 0.8 });
+
+      treePositions.forEach(([tx, tz]) => {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.1, 8), trunkMat);
+        trunk.position.y = 0.55;
+        trunk.castShadow = true;
+
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), foliageMat);
+        crown.position.y = 1.65;
+        crown.castShadow = true;
+
+        tree.add(trunk, crown);
+        tree.position.set(tx, 0.1, tz);
+        scene.add(tree);
+      });
+    }
+
+    function registerBuilding(id, group, primaryMesh) {
+      scene.add(group);
+      // Tag all child meshes so raycasting hits anywhere on the building
+      group.traverse((child) => {
+        if (child.isMesh) {
+          child.userData.buildingId = id;
+          child.userData.parentGroup = group;
+          buildingMeshes.push(child);
+        }
+      });
+      group.userData.primaryMesh = primaryMesh;
+    }
+
+    /**
+     * =========================================================================
+     * 3. 3D PROJECTED HTML LABELS
+     * =========================================================================
+     */
+    function createProjectedLabels() {
+      const layer = document.getElementById('labels-layer');
+      layer.innerHTML = '';
+      Object.values(BUILDINGS_DATA).forEach((b) => {
+        const el = document.createElement('div');
+        el.className = 'building-label';
+        el.innerHTML = `
+          <div class="px-2.5 py-1 rounded-full bg-white/95 border border-stone-200 shadow-sm text-[11px] font-bold text-slate-800 whitespace-nowrap flex items-center gap-1">
+            <span>${b.icon}</span>
+            <span class="lbl-name">${b[currentLang].name.split('(')[0].trim()}</span>
+          </div>
+        `;
+        layer.appendChild(el);
+        labelElements[b.id] = el;
+      });
+    }
+
+    function updateProjectedLabels() {
+      const tempV = new THREE.Vector3();
+      Object.values(BUILDINGS_DATA).forEach((b) => {
+        const el = labelElements[b.id];
+        if (!el) return;
+        tempV.set(b.pos.x, 5.6, b.pos.z);
+        tempV.project(camera);
+
+        // Hide if behind camera
+        if (tempV.z > 1) {
+          el.style.opacity = '0';
+          return;
+        }
+        const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-(tempV.y * 0.5) + 0.5) * window.innerHeight;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.opacity = selectedBuildingId === b.id ? '1' : '0.88';
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 4. CAMERA & INTERACTION CONTROLS (MOUSE + TOUCH)
+     * =========================================================================
+     */
+    function setupControls(domElement) {
+      // Pointer Down
+      domElement.addEventListener('pointerdown', (e) => {
+        camState.isDragging = true;
+        camState.dragMoved = false;
+        camState.prevMouse = { x: e.clientX, y: e.clientY };
+      });
+
+      // Pointer Move (Orbit + Hover Raycast)
+      window.addEventListener('pointermove', (e) => {
+        if (camState.isDragging) {
+          const dx = e.clientX - camState.prevMouse.x;
+          const dy = e.clientY - camState.prevMouse.y;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+            camState.dragMoved = true;
+          }
+          camState.desiredTheta -= dx * 0.0075;
+          camState.desiredPhi = Math.max(0.32, Math.min(Math.PI / 2.15, camState.desiredPhi - dy * 0.0065));
+          camState.prevMouse = { x: e.clientX, y: e.clientY };
+        }
+        handleHover(e);
+      });
+
+      // Pointer Up (Detect Click vs Drag)
+      window.addEventListener('pointerup', (e) => {
+        if (camState.isDragging && !camState.dragMoved && e.target === domElement) {
+          handleBuildingClick(e);
+        }
+        camState.isDragging = false;
+      });
+
+      // Wheel Zoom
+      domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoomCamera(e.deltaY * 0.012);
+      }, { passive: false });
+    }
+
+    function zoomCamera(delta) {
+      camState.desiredRadius = Math.max(14, Math.min(46, camState.desiredRadius + delta));
+    }
+
+    function resetCamera() {
+      camState.desiredTarget.set(0, 1, 0);
+      camState.desiredTheta = Math.PI / 4;
+      camState.desiredPhi = Math.PI / 3.1;
+      camState.desiredRadius = 30;
+      closeBuildingCard();
+    }
+
+    function updateCameraPosition(instant = false) {
+      const lerpFactor = instant ? 1 : 0.1;
+      camState.theta += (camState.desiredTheta - camState.theta) * lerpFactor;
+      camState.phi += (camState.desiredPhi - camState.phi) * lerpFactor;
+      camState.radius += (camState.desiredRadius - camState.radius) * lerpFactor;
+      camState.target.lerp(camState.desiredTarget, lerpFactor);
+
+      const sinPhi = Math.sin(camState.phi);
+      camera.position.x = camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta);
+      camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+      camera.position.z = camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta);
+      camera.lookAt(camState.target);
+    }
+
+    function getIntersectedBuilding(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(buildingMeshes, false);
+      return hits.length > 0 ? hits[0].object : null;
+    }
+
+    function handleHover(e) {
+      const tooltip = document.getElementById('hover-tooltip');
+      if (e.target !== renderer.domElement || camState.isDragging) {
+        tooltip.classList.add('hidden');
+        renderer.domElement.style.cursor = camState.isDragging ? 'grabbing' : 'grab';
+        return;
+      }
+      const hit = getIntersectedBuilding(e);
+      if (hit && hit.userData.buildingId) {
+        const bData = BUILDINGS_DATA[hit.userData.buildingId];
+        renderer.domElement.style.cursor = 'pointer';
+        tooltip.textContent = `${bData.icon} ${bData[currentLang].name} — ${UI_STRINGS[currentLang].inspectHover}`;
+        tooltip.style.left = `${e.clientX + 14}px`;
+        tooltip.style.top = `${e.clientY - 10}px`;
+        tooltip.classList.remove('hidden');
+      } else {
+        renderer.domElement.style.cursor = 'grab';
+        tooltip.classList.add('hidden');
+      }
+    }
+
+    function handleBuildingClick(e) {
+      const hit = getIntersectedBuilding(e);
+      if (hit && hit.userData.buildingId) {
+        focusBuilding(hit.userData.buildingId);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. UI ACTIONS: INSPECT BUILDING, LANGUAGE TOGGLE & TIPS DRAWER
+     * =========================================================================
+     */
+    function focusBuilding(id) {
+      const b = BUILDINGS_DATA[id];
+      if (!b) return;
+      selectedBuildingId = id;
+
+      // Move camera smoothly toward building
+      camState.desiredTarget.set(b.pos.x, 1.5, b.pos.z);
+      camState.desiredRadius = 21;
+
+      // Update active state on bottom pills
+      document.querySelectorAll('.nav-pill').forEach((btn) => {
+        if (btn.dataset.nav === id) {
+          btn.classList.add('bg-[#E30613]', 'text-white');
+          btn.classList.remove('text-slate-700', 'hover:bg-stone-100');
+        } else {
+          btn.classList.remove('bg-[#E30613]', 'text-white');
+          btn.classList.add('text-slate-700', 'hover:bg-stone-100');
+        }
+      });
+
+      renderBuildingCard(id);
+    }
+
+    function renderBuildingCard(id) {
+      const b = BUILDINGS_DATA[id];
+      if (!b) return;
+      const content = b[currentLang];
+      const ui = UI_STRINGS[currentLang];
+
+      document.getElementById('card-icon').textContent = b.icon;
+      document.getElementById('card-zone-tag').textContent = content.zone;
+      document.getElementById('card-title').textContent = content.name;
+      document.getElementById('card-desc').textContent = content.desc;
+      document.getElementById('label-hours').textContent = ui.hoursLabel;
+      document.getElementById('card-hours').textContent = content.hours;
+      document.getElementById('label-floors').textContent = ui.floorsLabel;
+      document.getElementById('card-floors').textContent = content.floors;
+      document.getElementById('label-tip-title').textContent = ui.tipTitle;
+      document.getElementById('card-tip').textContent = content.tip;
+
+      const card = document.getElementById('building-card');
+      card.classList.remove('translate-y-6', 'opacity-0', 'pointer-events-none');
+    }
+
+    function closeBuildingCard() {
+      selectedBuildingId = null;
+      const card = document.getElementById('building-card');
+      card.classList.add('translate-y-6', 'opacity-0', 'pointer-events-none');
+      document.querySelectorAll('.nav-pill').forEach((btn) => {
+        btn.classList.remove('bg-[#E30613]', 'text-white');
+        btn.classList.add('text-slate-700', 'hover:bg-stone-100');
+      });
+    }
+
+    function toggleTipsDrawer(open) {
+      const drawer = document.getElementById('tips-drawer');
+      const backdrop = document.getElementById('tips-backdrop');
+      if (open) {
+        renderTipsList();
+        backdrop.classList.remove('hidden');
+        drawer.classList.remove('translate-x-[110%]', 'opacity-0', 'pointer-events-none');
+      } else {
+        backdrop.classList.add('hidden');
+        drawer.classList.add('translate-x-[110%]', 'opacity-0', 'pointer-events-none');
+      }
+    }
+
+    function renderTipsList() {
+      const container = document.getElementById('tips-list');
+      container.innerHTML = FRESHMAN_TIPS.map((item) => {
+        const text = item[currentLang];
+        return `
+          <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 hover:border-amber-300 transition">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">${item.icon}</span>
+              <h3 class="text-sm font-bold text-slate-900">${text.title}</h3>
+            </div>
+            <p class="mt-1.5 text-xs text-slate-600 leading-relaxed">${text.body}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'es' ? 'en' : 'es';
+      const ui = UI_STRINGS[currentLang];
+
+      document.getElementById('subtitle-text').textContent = ui.subtitle;
+      document.getElementById('tips-btn-text').textContent = ui.tipsBtn;
+      document.getElementById('drawer-title').textContent = ui.drawerTitle;
+      document.getElementById('drawer-subtitle').textContent = ui.drawerSubtitle;
+      document.getElementById('drawer-footer-note').textContent = ui.drawerFooter;
+      document.getElementById('drawer-done-btn').textContent = ui.drawerDone;
+      document.getElementById('hint-text').textContent = ui.hint;
+      document.getElementById('lang-label').textContent = currentLang === 'es' ? 'ES → EN' : 'EN → ES';
+
+      // Update bottom dock pills
+      document.querySelectorAll('.nav-text').forEach((span) => {
+        span.textContent = span.dataset[currentLang];
+      });
+
+      // Update 3D floating labels
+      Object.values(BUILDINGS_DATA).forEach((b) => {
+        const el = labelElements[b.id];
+        if (el) {
+          el.querySelector('.lbl-name').textContent = b[currentLang].name.split('(')[0].trim();
+        }
+      });
+
+      // Refresh open card or drawer
+      if (selectedBuildingId) {
+        renderBuildingCard(selectedBuildingId);
+      }
+      renderTipsList();
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /**
+     * =========================================================================
+     * 6. ANIMATION LOOP
+     * =========================================================================
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      updateCameraPosition(false);
+      updateProjectedLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThree();
+      renderTipsList();
+      animate();
+    };
+  </script>
+</body>
+</html>
